@@ -3,6 +3,8 @@ package com.example.mykotlin
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.util.Log
+import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -32,6 +34,7 @@ class TambahDataBeliCashActivity : AppCompatActivity() {
     private val listLaptop = ArrayList<String>()
     private val listKtpValue = ArrayList<String>()
     private val listLaptopValue = ArrayList<String>()
+    private val jsonLaptopObjects = ArrayList<JSONObject>()
 
     private val urlTambah = "http://192.168.18.12/penjualanlaptop/tambahcash.php"
     private val urlPembeli = "http://192.168.18.12/penjualanlaptop/tampilpembeli.php"
@@ -55,13 +58,24 @@ class TambahDataBeliCashActivity : AppCompatActivity() {
             showDatePicker()
         }
 
+        spinnerlaptop.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
+                if (position >= 0 && position < jsonLaptopObjects.size) {
+                    val obj = jsonLaptopObjects[position]
+                    val harga = obj.optString("harga", "0")
+                    etBayar.setText(harga)
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>) {}
+        }
+
         btnSimpan.setOnClickListener {
             val kodeCash = etKodeCash.text.toString().trim()
             val tanggal = etTanggal.text.toString().trim()
             val bayar = etBayar.text.toString().trim()
 
             if (kodeCash.isEmpty() || tanggal.isEmpty() || bayar.isEmpty()) {
-                Toast.makeText(this, "Harap isi semua data (termasuk total bayar)", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Harap isi semua data", Toast.LENGTH_SHORT).show()
             } else {
                 val posPembeli = spinnerktp.selectedItemPosition
                 val posLaptop = spinnerlaptop.selectedItemPosition
@@ -114,7 +128,7 @@ class TambahDataBeliCashActivity : AppCompatActivity() {
             }
         }, { error ->
             Log.e("volley", error.toString())
-            Toast.makeText(this, "Gagal memuat KTP", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Ggapal memuat KTP", Toast.LENGTH_LONG).show()
         })
 
         Volley.newRequestQueue(this).add(req)
@@ -126,20 +140,25 @@ class TambahDataBeliCashActivity : AppCompatActivity() {
                 val arr = JSONArray(response)
                 listLaptop.clear()
                 listLaptopValue.clear()
+                jsonLaptopObjects.clear()
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
+                    jsonLaptopObjects.add(obj)
                     val kode = obj.optString("kode_laptop", obj.optString("id", ""))
                     val type = obj.optString("type", "")
                     val merk = obj.optString("merk", "")
-                    val warna = obj.optString("warna", "")
-                    val harga = obj.optString("harga", "")
+                    val harga = obj.optString("harga", "0")
 
-                    listLaptop.add("$kode = $merk = $type = $warna = $harga")
+                    listLaptop.add("$kode - $merk ($type) [Rp $harga]")
                     listLaptopValue.add(kode)
                 }
                 val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listLaptop)
                 adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                 spinnerlaptop.adapter = adapter
+
+                if (jsonLaptopObjects.isNotEmpty()) {
+                    etBayar.setText(jsonLaptopObjects[0].optString("harga", "0"))
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -163,29 +182,14 @@ class TambahDataBeliCashActivity : AppCompatActivity() {
                     }
                 } catch (_: Exception) {
                     AlertDialog.Builder(this)
-                        .setTitle("Respon PHP Error")
+                        .setTitle("Respon Server")
                         .setMessage(response)
                         .setPositiveButton("OK", null)
                         .show()
                 }
             },
             { error ->
-                var errorDetails = "Terjadi kesalahan pada server XAMPP (HTTP 500)."
-                try {
-                    if (error.networkResponse?.data != null) {
-                        val body = String(error.networkResponse!!.data, Charsets.UTF_8)
-                        if (body.isNotBlank()) {
-                            errorDetails = body
-                        }
-                    }
-                } catch (_: Exception) {}
-
-                AlertDialog.Builder(this)
-                    .setTitle("Detail Error Server (HTTP 500)")
-                    .setMessage(errorDetails)
-                    .setPositiveButton("OK", null)
-                    .show()
-
+                Toast.makeText(this, "Gagal menyimpan data!", Toast.LENGTH_SHORT).show()
                 Log.e("Volley error", error.toString())
             }
         ) {

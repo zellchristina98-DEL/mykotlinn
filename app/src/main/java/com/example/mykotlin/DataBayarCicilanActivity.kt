@@ -1,5 +1,6 @@
 package com.example.mykotlin
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -15,6 +16,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class DataBayarCicilanActivity : AppCompatActivity() {
 
@@ -36,9 +38,15 @@ class DataBayarCicilanActivity : AppCompatActivity() {
         listView.adapter = adapter
 
         btnTambah.setOnClickListener {
-            Toast.makeText(this, "Tambah data pembayaran cicilan", Toast.LENGTH_SHORT).show()
+            val intent = Intent(this, TambahDataBayarCicilanActivity::class.java)
+            startActivity(intent)
         }
 
+        tampildata()
+    }
+
+    override fun onResume() {
+        super.onResume()
         tampildata()
     }
 
@@ -69,12 +77,25 @@ class DataBayarCicilanActivity : AppCompatActivity() {
 
                     for (i in 0 until jsonArray.length()) {
                         val obj = jsonArray.getJSONObject(i)
-                        val id = obj.optString("id_cicilan", obj.optString("id", ""))
-                        val pembayaran = obj.optString("pembayaran", "")
-                        val tanggal = obj.optString("tanggal", "")
+                        val keys = obj.keys()
+                        val sb = StringBuilder()
+                        var primaryId = ""
 
-                        idList.add(id)
-                        itemList.add("Bayar Cicilan ID: $id\nPembayaran: $pembayaran\nTanggal: $tanggal\n\n")
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val value = obj.optString(key, "")
+                            if (primaryId.isEmpty() && (key.contains("id", ignoreCase = true) || key.contains("kode", ignoreCase = true))) {
+                                primaryId = value
+                            }
+                            val formattedKey = key.replace('_', ' ').replaceFirstChar { 
+                                if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() 
+                            }
+                            sb.append("$formattedKey: $value\n")
+                        }
+
+                        if (primaryId.isEmpty()) primaryId = i.toString()
+                        idList.add(primaryId)
+                        itemList.add(sb.toString().trim() + "\n\n")
                     }
                     adapter.notifyDataSetChanged()
                 } catch (e: Exception) {

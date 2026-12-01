@@ -3,6 +3,8 @@ package com.example.mykotlin
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.util.Log
+import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -32,6 +34,9 @@ class TambahDataKreditActivity : AppCompatActivity() {
     private val listKtp = ArrayList<String>()
     private val listPaket = ArrayList<String>()
     private val listLaptop = ArrayList<String>()
+
+    private val jsonLaptopObjects = ArrayList<JSONObject>()
+    private val jsonPaketObjects = ArrayList<JSONObject>()
 
     private val urlTambah = "http://192.168.18.12/penjualanlaptop/tambahkredit.php"
     private val urlPembeli = "http://192.168.18.12/penjualanlaptop/tampilpembeli.php"
@@ -66,11 +71,21 @@ class TambahDataKreditActivity : AppCompatActivity() {
             }, year, month, day).show()
         }
 
+        val spinnerListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
+                autoCalculateKredit()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>) {}
+        }
+
+        spinnerLaptop.onItemSelectedListener = spinnerListener
+        spinnerPaket.onItemSelectedListener = spinnerListener
+
         btnsimpan.setOnClickListener {
             val kodeKredit = etKodeKredit.text.toString().trim()
-            val ktp = spinnerKtp.selectedItem?.toString() ?: ""
-            val paket = spinnerPaket.selectedItem?.toString() ?: ""
-            val laptop = spinnerLaptop.selectedItem?.toString() ?: ""
+            val ktp = spinnerKtp.selectedItem?.toString()?.split(" ")?.get(0) ?: ""
+            val paket = spinnerPaket.selectedItem?.toString()?.split(" ")?.get(0) ?: ""
+            val laptop = spinnerLaptop.selectedItem?.toString()?.split(" ")?.get(0) ?: ""
             val tanggal = etTanggal.text.toString().trim()
             val bayar = etBayar.text.toString().trim()
 
@@ -79,6 +94,35 @@ class TambahDataKreditActivity : AppCompatActivity() {
             } else {
                 simpandata(kodeKredit, ktp, paket, laptop, tanggal, bayar)
             }
+        }
+    }
+
+    private fun autoCalculateKredit() {
+        val lapPos = spinnerLaptop.selectedItemPosition
+        val pktPos = spinnerPaket.selectedItemPosition
+
+        var hargaLaptop = 0.0
+        var uangMuka = 0.0
+        var tenor = 12.0
+        var bunga = 0.0
+
+        if (lapPos >= 0 && lapPos < jsonLaptopObjects.size) {
+            hargaLaptop = jsonLaptopObjects[lapPos].optDouble("harga", 0.0)
+        }
+        if (pktPos >= 0 && pktPos < jsonPaketObjects.size) {
+            val pktObj = jsonPaketObjects[pktPos]
+            uangMuka = pktObj.optDouble("uang_muka", 0.0)
+            tenor = pktObj.optDouble("tenor", 12.0).let { if (it <= 0.0) 12.0 else it }
+            bunga = pktObj.optDouble("bunga_cicilan", 0.0)
+        }
+
+        val pokok = maxOf(0.0, hargaLaptop - uangMuka)
+        val totalBunga = pokok * (bunga / 100.0)
+        val totalKredit = pokok + totalBunga
+        val cicilanPerBulan = if (tenor > 0) totalKredit / tenor else totalKredit
+
+        if (cicilanPerBulan > 0) {
+            etBayar.setText(cicilanPerBulan.toLong().toString())
         }
     }
 
@@ -102,11 +146,17 @@ class TambahDataKreditActivity : AppCompatActivity() {
             try {
                 val arr = JSONArray(response)
                 listPaket.clear()
+                jsonPaketObjects.clear()
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    listPaket.add(obj.optString("kode_paket", obj.optString("id", "")))
+                    jsonPaketObjects.add(obj)
+                    val kode = obj.optString("kode_paket", obj.optString("id", ""))
+                    val dp = obj.optString("uang_muka", "0")
+                    val tenor = obj.optString("tenor", "1")
+                    listPaket.add("$kode (DP: Rp $dp, Tenor: $tenor bln)")
                 }
                 spinnerPaket.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listPaket)
+                autoCalculateKredit()
             } catch (_: Exception) {}
         }, { error -> Log.e("Volley", error.toString()) })
         Volley.newRequestQueue(this).add(req)
@@ -117,11 +167,17 @@ class TambahDataKreditActivity : AppCompatActivity() {
             try {
                 val arr = JSONArray(response)
                 listLaptop.clear()
+                jsonLaptopObjects.clear()
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    listLaptop.add(obj.optString("kode_laptop", obj.optString("id", "")))
+                    jsonLaptopObjects.add(obj)
+                    val kode = obj.optString("kode_laptop", obj.optString("id", ""))
+                    val merk = obj.optString("merk", obj.optString("nama", ""))
+                    val harga = obj.optString("harga", "0")
+                    listLaptop.add("$kode - $merk (Rp $harga)")
                 }
                 spinnerLaptop.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listLaptop)
+                autoCalculateKredit()
             } catch (_: Exception) {}
         }, { error -> Log.e("Volley", error.toString()) })
         Volley.newRequestQueue(this).add(req)
@@ -171,8 +227,6 @@ class TambahDataKreditActivity : AppCompatActivity() {
                 params["tenor"] = "1"
                 params["cicilan"] = bayar
                 params["totalcicil"] = bayar
-                params["path_ktp"] = ""
-                params["path_Slip"] = ""
                 return params
             }
         }

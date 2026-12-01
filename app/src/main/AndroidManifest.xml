@@ -41,6 +41,7 @@
         <activity android:name=".EditPembeliActivity" android:exported="false" />
         <activity android:name=".TambahDataPaketActivity" android:exported="false" />
         <activity android:name=".TambahDataBeliCashActivity" android:exported="false" />
+        <activity android:name=".TambahDataBayarCicilanActivity" android:exported="false" />
     </application>
 
 </manifest>
